@@ -329,6 +329,39 @@ export const page = {
       return R * c;
     };
 
+    const rdToWgs84 = (x, y) => {
+      const dX = (x - 155000) / 100000;
+      const dY = (y - 463000) / 100000;
+      const latitudeOffset = 3235.65389 * dY
+        - 32.58297 * dX ** 2
+        - 0.2475 * dY ** 2
+        - 0.84978 * dX ** 2 * dY
+        - 0.0655 * dY ** 3
+        - 0.01709 * dX ** 2 * dY ** 2
+        - 0.00738 * dX
+        + 0.0053 * dX ** 4
+        - 0.00039 * dX ** 2 * dY ** 3
+        + 0.00033 * dX ** 4 * dY
+        - 0.00012 * dX * dY;
+      const longitudeOffset = 5260.52916 * dX
+        + 105.94684 * dX * dY
+        + 2.45656 * dX * dY ** 2
+        - 0.81885 * dX ** 3
+        + 0.05594 * dX * dY ** 3
+        - 0.05607 * dX ** 3 * dY
+        + 0.01199 * dY
+        - 0.00256 * dX ** 3 * dY ** 2
+        + 0.00128 * dX * dY ** 4
+        + 0.00022 * dY ** 2
+        - 0.00022 * dX ** 2
+        + 0.00026 * dX ** 5;
+
+      return {
+        lat: 52.1551744 + latitudeOffset / 3600,
+        lon: 5.38763889 + longitudeOffset / 3600
+      };
+    };
+
     const getNavigationLink = (lat, lon) => {
       const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent) || 
                       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -476,14 +509,19 @@ export const page = {
         // HET DATA DIEET: Meteen fileren voordat het de opslag in gaat
         rawData = (rawJson.features || []).map(f => {
           const props = f.properties || {};
+          const coordinates = props.latitude != null && props.longitude != null
+            ? { lat: Number(props.latitude), lon: Number(props.longitude) }
+            : rdToWgs84(Number(props.x), Number(props.y));
+
+          if (!Number.isFinite(coordinates.lat) || !Number.isFinite(coordinates.lon)) return null;
+
           return {
-            lat: props.latitude,
-            lon: props.longitude,
+            ...coordinates,
             city: props.plaats || 'Onbekende locatie',
             desc: props.beschrijvi || props.beschrijving || 'Geen beschrijving beschikbaar',
             type: props.type || 'Regulier'
           };
-        }).filter(p => p.lat && p.lon); // Zorg dat we geen lege coördinaten opslaan
+        }).filter(Boolean);
         
         localStorage.setItem(CACHE_KEY, JSON.stringify({
           timestamp: Date.now(),
