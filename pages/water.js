@@ -329,6 +329,7 @@ export const page = {
       return R * c;
     };
 
+    // RIVM stores coordinates in RD New (EPSG:28992); the polynomial offsets are in arcseconds.
     const rdToWgs84 = (x, y) => {
       const dX = (x - 155000) / 100000;
       const dY = (y - 463000) / 100000;
