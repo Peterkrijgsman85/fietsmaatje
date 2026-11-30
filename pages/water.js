@@ -470,7 +470,7 @@ export const page = {
       }
 
       try {
-        const response = await fetch('https://data.rivm.nl/geo/alo/wfs?request=GetFeature&service=WFS&version=1.1.0&outputFormat=application%2Fjson&typeName=alo:rivm_drinkwaterkranen_actueel');
+        const response = await fetch('https://raw.githubusercontent.com/Peterkrijgsman85/fietsmaatje/refs/heads/main/rivm_drinkwaterkranen_actueel.json');
         const rawJson = await response.json();
         
         // HET DATA DIEET: Meteen fileren voordat het de opslag in gaat
