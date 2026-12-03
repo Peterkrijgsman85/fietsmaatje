@@ -1,0 +1,66 @@
+name: JSON ophalen
+
+on:
+  schedule:
+    # Start dagelijks om 03:17 UTC. De eerste stap laat alleen om de dag door (= elke 48 uur).
+    - cron: "17 3 * * *"
+  workflow_dispatch: # handmatig starten, slaat de 48-uurscheck over
+
+permissions:
+  contents: write
+
+concurrency:
+  group: json-ophalen
+  cancel-in-progress: false
+
+env:
+  JSON_URL: "https://data.rivm.nl/geo/alo/wfs?request=GetFeature&service=WFS&version=1.1.0&outputFormat=application%2Fjson&typeName=alo:rivm_drinkwaterkranen_actueel" # <-- aanpassen
+  DOELBESTAND: "rivm_drinkwaterkranen_actueel.json"             # <-- aanpassen
+
+jobs:
+  ophalen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Controleer 48-uursritme
+        id: ritme
+        run: |
+          dagnummer=$(( $(date -u +%s) / 86400 ))
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ $(( dagnummer % 2 )) -eq 0 ]; then
+            echo "uitvoeren=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "uitvoeren=false" >> "$GITHUB_OUTPUT"
+            echo "Vandaag overslaan."
+          fi
+
+      - name: Repo uitchecken
+        if: steps.ritme.outputs.uitvoeren == 'true'
+        uses: actions/checkout@v7
+
+      - name: JSON downloaden en controleren
+        if: steps.ritme.outputs.uitvoeren == 'true'
+        run: |
+          tijdelijk="$RUNNER_TEMP/download.json"
+          curl --fail --silent --show-error --location \
+            --retry 3 --retry-delay 10 --max-time 60 \
+            --output "$tijdelijk" "$JSON_URL"
+
+          # Overschrijf het oude bestand nooit met een leeg of ongeldig antwoord
+          test -s "$tijdelijk"
+          jq empty "$tijdelijk"
+
+          mkdir -p "$(dirname "$DOELBESTAND")"
+          mv "$tijdelijk" "$DOELBESTAND"
+
+      - name: Committen en pushen bij wijzigingen
+        if: steps.ritme.outputs.uitvoeren == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$DOELBESTAND"
+          if git diff --cached --quiet; then
+            echo "Geen wijzigingen."
+          else
+            git commit -m "data: JSON bijgewerkt"
+            git push
+          fi
